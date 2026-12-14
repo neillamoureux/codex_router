@@ -39,10 +39,15 @@ When a worker already owns the current task:
 
 On escalation from NORMAL to COMPLEX, stop assigning work to the routine
 worker, pass its findings and working-tree state to the complex worker, and
-continue with the complex worker as the sole owner.
+continue with the complex worker as the sole owner. The coordinator recognizes
+the canonical `MODEL_ROUTER_ESCALATE_COMPLEX` marker and, during migration, the
+legacy `MODEL_ROUTER_ESCALATE_SOL` marker from older routine profiles.
 
-Separate tasks may use separate workers if the environment's concurrency limit
-allows it. Do not create parallel workers for the same task.
+At most one routine worker and one complex worker may be active across the
+session. One of each may work on independent tasks when the environment
+concurrency limit allows it. If the required tier is already busy with another
+task, wait for it to become free. Do not create parallel workers for the same
+task.
 
 ## Worker cleanup
 
@@ -63,7 +68,13 @@ The routing policy is stored in:
 
 ```text
 .agents/skills/model-router/SKILL.md
+.agents/skills/model-router/references/worker-contract.md
 ```
+
+The coordinator passes the installed contract path in each handoff. Worker
+profiles read this shared contract before working; the coordinator alone applies
+the routing and delegation rules. See the README for installation and migration
+instructions.
 
 ## Local Codex configuration
 
@@ -116,6 +127,13 @@ Start a NORMAL task and confirm it begins with the routine worker. If its
 investigation shows that the task requires complex-level reasoning, confirm
 ownership transfers to the complex worker and the routine worker stops receiving
 new work for that task.
+
+### Session worker limits
+
+Run independent NORMAL and COMPLEX tasks concurrently. Confirm there is at
+most one active worker of each tier. Request another NORMAL task while the
+routine worker is occupied and confirm it waits for that tier rather than
+starting or reassigning a second routine worker. Repeat for COMPLEX.
 
 ### Cleanup
 

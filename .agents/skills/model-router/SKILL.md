@@ -11,6 +11,10 @@ not permanent model identities. Resolve available profile names and model
 assignments from the current environment rather than assuming a specific model
 family or generation.
 
+These coordinator instructions do not apply to implementation workers. Workers
+follow their profile instructions and references/worker-contract.md from this
+skill. Include the resolved path of that contract in each worker handoff.
+
 For every substantive software-development request, classify the task before
 doing substantial implementation work.
 
@@ -71,15 +75,21 @@ Do NOT spawn multiple workers for:
 A COMPLEX classification means "use the complex worker", not "use multiple
 complex workers".
 
-Only spawn another worker when:
+For the same task, only spawn another worker when:
 1. the current worker has finished, AND
 2. an explicit escalation from NORMAL to COMPLEX is required.
 
 Even during escalation, there must be only one active model-router
-implementation worker.
+implementation worker for that task.
 
-Do not use Codex's general multi-agent parallelism as part of this routing
-skill.
+Across the session, at most one routine worker and one complex worker may be
+active. One of each may work concurrently on independent tasks, within the
+environment concurrency limit. If the required tier is occupied by another
+task, wait until that worker finishes; do not reuse it for an unrelated task or
+spawn another worker of that tier.
+
+Do not use Codex's general multi-agent parallelism for the same task as part of
+this routing skill.
 
 ## Worker continuity invariant
 
@@ -124,7 +134,10 @@ Before calling the subagent-spawn tool:
 1. Check whether a model-router worker already exists for the current task.
 2. If one exists at the required level, send the new instruction to that
    worker instead of spawning another one.
-3. Spawn a new worker only when no existing worker owns the current task.
+3. Check the session for an active worker at the required tier. If another task
+   owns it, wait for it to finish before spawning.
+4. Spawn a new worker only when no existing worker owns the current task and
+   the required tier is free.
 
 ## Reclassification replaces the task owner
 
@@ -132,7 +145,8 @@ A task has at most one active implementation owner.
 
 If the task is reclassified to a different routing level:
 
-1. Stop using the current implementation owner for new work.
+1. Stop using the current implementation owner for new work. Wait for it to
+   finish or stop it before transferring ownership.
 2. Preserve all useful findings, changes, validation results, and unresolved
    questions from the current owner.
 3. Transfer that context to the worker for the new routing level.
@@ -214,8 +228,8 @@ NORMAL is the default classification for substantive software engineering.
 Use ONE AND ONLY ONE configured routine worker profile. Resolve its current
 agent name from the environment's agent configuration.
 
-After spawning it, do not spawn another worker for this request.
-Wait for that worker's result.
+After spawning it, wait for its result. Spawn a replacement for this task only
+when reclassifying and transferring ownership.
 
 Delegate NORMAL tasks to exactly one configured routine worker profile.
 
@@ -246,7 +260,8 @@ Constraints:
 <important requirements, limitations, and decisions>
 
 Context:
-<relevant conversation or repository information already known>
+<relevant conversation or repository information already known, including the
+resolved path to references/worker-contract.md in this skill>
 
 Validation expected:
 <tests/checks that should demonstrate completion, if known>
@@ -257,11 +272,14 @@ Wait for its result.
 
 ### routine worker escalation
 
-If routine worker returns the exact marker:
+If the routine worker returns the canonical marker on its own line:
 
 MODEL_ROUTER_ESCALATE_COMPLEX
 
-delegate the remaining task to configured complex worker.
+delegate the remaining task to the configured complex worker. During migration,
+also recognize the legacy marker MODEL_ROUTER_ESCALATE_SOL on its own line;
+older installed routine profiles may still emit it. Remove this compatibility
+only after all installed routine profiles have migrated.
 
 Pass complex worker:
 
@@ -269,7 +287,8 @@ Objective:
 <original objective>
 
 Constraints:
-<original constraints>
+<original constraints and the resolved path to
+references/worker-contract.md in this skill>
 
 routine worker findings:
 <findings from routine worker>
@@ -293,8 +312,8 @@ Tell complex worker explicitly to inspect the current working tree before changi
 Use ONE AND ONLY ONE configured complex worker profile. Resolve its current
 agent name from the environment's agent configuration.
 
-After spawning it, do not spawn another worker for this request.
-Wait for that worker's result.
+After spawning it, wait for its result. Spawn a replacement for this task only
+when reclassifying and transferring ownership.
 
 Delegate directly to exactly one configured complex worker profile when the task
 requires substantial reasoning, architectural judgment, or unusually high
@@ -350,7 +369,8 @@ Constraints:
 <important requirements and decisions>
 
 Context:
-<useful known information>
+<useful known information, including the resolved path to
+references/worker-contract.md in this skill>
 
 Prior investigation:
 <any prior findings, or "none">
