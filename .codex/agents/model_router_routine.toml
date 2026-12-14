@@ -5,7 +5,7 @@ Normal engineering worker for implementation, debugging, refactoring, and
 other conventional software-development tasks.
 """
 
-model = "gpt-6.1-terra"
+model = "gpt-6.2-sol"
 model_reasoning_effort = "medium"
 
 developer_instructions = """

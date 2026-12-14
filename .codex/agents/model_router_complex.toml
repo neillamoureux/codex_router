@@ -5,7 +5,7 @@ High-capability engineering worker for deep reasoning, architecture,
 difficult debugging, security, concurrency, or high correctness assurance.
 """
 
-model = "gpt-6.1-sol"
+model = "gpt-6.2-sol"
 model_reasoning_effort = "high"
 
 developer_instructions = """
