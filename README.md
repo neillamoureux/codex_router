@@ -46,6 +46,7 @@ any local customizations before applying.
 # Preview user installation, then inspect content changes
 python3 scripts/install.py
 python3 scripts/install.py --diff
+python3 scripts/install.py --diff --color always
 
 # Install copies or symlinks in the user locations
 python3 scripts/install.py --apply
@@ -64,6 +65,8 @@ only manages the two profiles, the skill, and its worker contract. It replaces
 individual destination files or links without removing unrelated files.
 `--diff` compares effective file contents, including symlink targets, while the
 plan also reports changes to links even if their contents match.
+Diff output is colored automatically in terminals. Set `--color always` or
+`--color never` to override automatic detection.
 
 In symlink mode the plan shows each target. Keep the repository and selected
 worktree available for the links to work. Add an instruction to the project's

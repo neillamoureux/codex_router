@@ -32,6 +32,7 @@ def parse_args():
     parser.add_argument("--project", type=Path, metavar="ROOT", help="install into this project instead of the user account")
     parser.add_argument("--mode", choices=("copy", "symlink"), default="copy")
     parser.add_argument("--diff", action="store_true", help="show effective content differences")
+    parser.add_argument("--color", choices=("auto", "always", "never"), default="auto", help="diff color mode (default: auto)")
     parser.add_argument("--apply", action="store_true", help="perform the planned changes")
     if len(sys.argv) == 1:
         parser.print_help()
@@ -100,11 +101,12 @@ def unchanged(source, destination, current, mode):
 
 
 def show_plan(actions, args):
+    color = color_enabled(args.color)
     print(f"{'Applying' if args.apply else 'Preview only'} ({args.mode} mode):")
     for source, destination, action in actions:
         show_action(source, destination, action, args.mode)
         if args.diff:
-            show_diff(source, destination)
+            show_diff(source, destination, color)
 
 
 def show_action(source, destination, action, mode):
@@ -112,11 +114,19 @@ def show_action(source, destination, action, mode):
     print(f"{action.upper()}: {destination}{target}")
 
 
-def show_diff(source, destination):
+def show_diff(source, destination, color):
     before = read_lines(destination)
     after = read_lines(source)
     diff = list(difflib.unified_diff(before, after, fromfile=str(destination), tofile=str(source)))
-    write_diff(diff)
+    write_diff(diff, color)
+
+
+def color_enabled(mode):
+    if mode == "always":
+        return True
+    if mode == "never":
+        return False
+    return sys.stdout.isatty() and "NO_COLOR" not in os.environ
 
 
 def read_lines(path):
@@ -127,12 +137,30 @@ def read_lines(path):
     return text.splitlines(keepends=True)
 
 
-def write_diff(diff):
+def write_diff(diff, color):
     if not diff:
         print("  No effective content changes.")
         return
     for line in diff:
-        sys.stdout.write(line if line.endswith("\n") else line + "\n")
+        code = color_code(line, color)
+        output = line if line.endswith("\n") else line + "\n"
+        sys.stdout.write(f"{code}{output}\033[0m" if code else output)
+
+
+def color_code(line, enabled):
+    if not enabled:
+        return ""
+    styles = (
+        ("---", "\033[1m"),
+        ("+++", "\033[1m"),
+        ("@@", "\033[36m"),
+        ("+", "\033[32m"),
+        ("-", "\033[31m"),
+    )
+    for prefix, code in styles:
+        if line.startswith(prefix):
+            return code
+    return ""
 
 
 def apply_actions(actions, mode):
