@@ -13,6 +13,7 @@ capability.
 .codex/agents/model_router_complex.toml
 .codex/config.merge.toml
 docs/codex-routing.md
+scripts/install.py
 ```
 
 ## Routing behavior
@@ -37,36 +38,38 @@ become free before starting another task at that tier.
 
 ## Installation
 
-Copy the repository-local files into the project where Model Router should be
-used:
+Run the installer from this repository. It defaults to a preview and reports
+creates, replacements, and unchanged files. Inspect replacements and preserve
+any local customizations before applying.
 
 ```bash
-mkdir -p .agents/skills/model-router/references
-mkdir -p .codex/agents
+# Preview user installation, then inspect content changes
+python3 scripts/install.py
+python3 scripts/install.py --diff
 
-cp /path/to/codex_router/.agents/skills/model-router/SKILL.md \
-   .agents/skills/model-router/
+# Install copies or symlinks in the user locations
+python3 scripts/install.py --apply
+python3 scripts/install.py --mode symlink --apply
 
-cp /path/to/codex_router/.agents/skills/model-router/references/worker-contract.md \
-   .agents/skills/model-router/references/
-
-cp /path/to/codex_router/.codex/agents/model_router_routine.toml \
-   .codex/agents/
-
-cp /path/to/codex_router/.codex/agents/model_router_complex.toml \
-   .codex/agents/
+# Preview or install into a specific project
+python3 scripts/install.py --project /path/to/project --diff
+python3 scripts/install.py --project /path/to/project --apply
 ```
 
-Inspect existing files before copying: the commands above overwrite files at
-their destinations. Merge any local customizations and add an instruction to
-the project's `AGENTS.md` to use the model-router skill for substantive
-software-development work. The coordinator must pass the installed skill
-contract path to workers.
+User installation places profiles in `$CODEX_HOME/agents` when `CODEX_HOME` is
+set, or `~/.codex/agents` otherwise, and the skill in
+`~/.agents/skills/model-router`. Project installation uses `.codex/agents` and
+`.agents/skills/model-router` under the supplied project root. The installer
+only manages the two profiles, the skill, and its worker contract. It replaces
+individual destination files or links without removing unrelated files.
+`--diff` compares effective file contents, including symlink targets, while the
+plan also reports changes to links even if their contents match.
 
-To use the profiles across projects, install both the skill (including its
-`references` directory) and profiles at the appropriate user skill and Codex
-agent locations. A symlink to this repository can also share the files, provided
-its target remains available. Restart Codex after installation.
+In symlink mode the plan shows each target. Keep the repository and selected
+worktree available for the links to work. Add an instruction to the project's
+`AGENTS.md` to use the model-router skill for substantive software-development
+work. The coordinator passes the installed contract path to workers. Restart
+Codex after installation.
 
 ## Upgrading older installations
 
