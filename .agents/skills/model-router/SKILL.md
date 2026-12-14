@@ -1,12 +1,15 @@
 ---
 name: model-router
-description: Route software-development tasks by reasoning complexity and cost. Use for coding, debugging, refactoring, tests, code review, architecture, configuration changes, and repository work. Handle simple work directly in the primary Luna session, delegate normal engineering to model_router_terra, and delegate difficult or high-risk work to model_router_sol.
+description: Route software-development tasks by reasoning complexity and cost. Use for coding, debugging, refactoring, tests, code review, architecture, configuration changes, and repository work. Handle simple work directly in the primary session, delegate normal engineering to the configured routine worker, and delegate difficult or high-risk work to the configured complex worker.
 ---
 
 # Model Router
 
-The primary interactive Codex session is the routing coordinator and SIMPLE
-implementation lane.
+The primary interactive session is the routing coordinator and SIMPLE
+implementation lane. Routine and complex worker profiles are capability tiers,
+not permanent model identities. Resolve available profile names and model
+assignments from the current environment rather than assuming a specific model
+family or generation.
 
 For every substantive software-development request, classify the task before
 doing substantial implementation work.
@@ -20,15 +23,15 @@ Use exactly one initial classification:
 During routing validation, state the decision before beginning work using
 exactly:
 
-ROUTE: SIMPLE -> LUNA
+ROUTE: SIMPLE -> PRIMARY
 
 or:
 
-ROUTE: NORMAL -> TERRA
+ROUTE: NORMAL -> ROUTINE WORKER
 
 or:
 
-ROUTE: COMPLEX -> SOL
+ROUTE: COMPLEX -> COMPLEX WORKER
 
 Then follow the corresponding instructions below.
 
@@ -53,8 +56,8 @@ Model routing selects an execution tier, not a team of agents.
 For each user request, spawn at most ONE model-router worker at a time.
 
 - SIMPLE: spawn no worker; perform the work in the primary session.
-- NORMAL: spawn exactly one `model_router_terra` worker.
-- COMPLEX: spawn exactly one `model_router_sol` worker.
+- NORMAL: spawn exactly one configured routine worker.
+- COMPLEX: spawn exactly one configured complex worker.
 
 Do NOT spawn multiple workers for:
 - alternative solutions,
@@ -141,11 +144,11 @@ If the task is reclassified to a different routing level:
 Examples:
 
 - SIMPLE -> NORMAL:
-  Stop substantial implementation in the primary Luna session and delegate
+  Stop substantial implementation in the primary session and delegate
   the remaining task to the NORMAL worker.
 
 - SIMPLE -> COMPLEX:
-  Stop substantial implementation in the primary Luna session and delegate
+  Stop substantial implementation in the primary session and delegate
   the remaining task directly to the COMPLEX worker.
 
 - NORMAL -> COMPLEX:
@@ -165,7 +168,7 @@ unless there is a meaningful reason to transfer ownership.
 Routing is primarily intended to escalate capability when necessary, not to
 continuously optimize every individual step within an active task.
 
-## SIMPLE -> primary Luna
+## SIMPLE -> primary session
 
 Handle SIMPLE tasks directly in the current primary session.
 
@@ -198,22 +201,23 @@ A mechanical rename across 30 files may still be SIMPLE.
 
 If SIMPLE work proves non-obvious after beginning:
 
-1. Stop substantial Luna implementation.
+1. Stop substantial primary-session implementation.
 2. Reclassify.
-3. Normally delegate the remaining task to model_router_terra.
+3. Normally delegate the remaining task to configured routine worker.
 
-Do not let Luna repeatedly struggle with a task that has proved NORMAL.
+Do not let the primary session repeatedly struggle with a task that has proved NORMAL.
 
-## NORMAL -> model_router_terra
+## NORMAL -> configured routine worker
 
 NORMAL is the default classification for substantive software engineering.
 
-Spawn ONE AND ONLY ONE `model_router_terra` agent.
+Use ONE AND ONLY ONE configured routine worker profile. Resolve its current
+agent name from the environment's agent configuration.
 
 After spawning it, do not spawn another worker for this request.
 Wait for that worker's result.
 
-Delegate NORMAL tasks to exactly one `model_router_terra` agent.
+Delegate NORMAL tasks to exactly one configured routine worker profile.
 
 Typical NORMAL work:
 
@@ -231,9 +235,9 @@ Typical NORMAL work:
 
 When uncertain between SIMPLE and NORMAL, choose NORMAL.
 
-### Terra handoff
+### routine worker handoff
 
-Provide Terra with a bounded handoff containing:
+Provide routine worker with a bounded handoff containing:
 
 Objective:
 <what the user wants accomplished>
@@ -247,19 +251,19 @@ Context:
 Validation expected:
 <tests/checks that should demonstrate completion, if known>
 
-Do not duplicate Terra's substantive implementation in the parent thread.
+Do not duplicate routine worker's substantive implementation in the parent thread.
 
 Wait for its result.
 
-### Terra escalation
+### routine worker escalation
 
-If Terra returns the exact marker:
+If routine worker returns the exact marker:
 
-MODEL_ROUTER_ESCALATE_SOL
+MODEL_ROUTER_ESCALATE_COMPLEX
 
-delegate the remaining task to `model_router_sol`.
+delegate the remaining task to configured complex worker.
 
-Pass Sol:
+Pass complex worker:
 
 Objective:
 <original objective>
@@ -267,11 +271,11 @@ Objective:
 Constraints:
 <original constraints>
 
-Terra findings:
-<findings from Terra>
+routine worker findings:
+<findings from routine worker>
 
 Existing changes:
-<changes Terra already made>
+<changes routine worker already made>
 
 Relevant code:
 <files/symbols/components identified>
@@ -282,16 +286,17 @@ Validation:
 Open questions:
 <unresolved issues>
 
-Tell Sol explicitly to inspect the current working tree before changing it.
+Tell complex worker explicitly to inspect the current working tree before changing it.
 
-## COMPLEX -> model_router_sol
+## COMPLEX -> configured complex worker
 
-Spawn ONE AND ONLY ONE `model_router_sol` agent.
+Use ONE AND ONLY ONE configured complex worker profile. Resolve its current
+agent name from the environment's agent configuration.
 
 After spawning it, do not spawn another worker for this request.
 Wait for that worker's result.
 
-Delegate directly to exactly one `model_router_sol` agent when the task
+Delegate directly to exactly one configured complex worker profile when the task
 requires substantial reasoning, architectural judgment, or unusually high
 correctness assurance.
 
@@ -321,7 +326,7 @@ Architecture selection is COMPLEX.
 
 Architecture implementation is different. If the architecture and interfaces
 have already been decided and the task is mainly to implement that design,
-normally classify it as NORMAL and delegate to `model_router_terra`.
+normally classify it as NORMAL and delegate to configured routine worker.
 
 Do NOT classify something as COMPLEX merely because:
 
@@ -334,7 +339,7 @@ When uncertain between NORMAL and COMPLEX, choose COMPLEX if the task is
 primarily about architecture, design choice, or major technical tradeoffs.
 Otherwise choose NORMAL.
 
-### Sol handoff
+### complex worker handoff
 
 Provide:
 
@@ -396,9 +401,9 @@ Do not optimize only for the cheapest first call.
 
 Avoid these failure modes:
 
-- Luna spending many turns investigating a NORMAL task.
-- Terra repeatedly attempting a task that has clearly become COMPLEX.
-- Sol being used merely because a task is large.
+- the primary session spending many turns investigating a NORMAL task.
+- routine worker repeatedly attempting a task that has clearly become COMPLEX.
+- complex worker being used merely because a task is large.
 - Multiple workers being spawned to solve the same task without a concrete
   reason.
 
@@ -410,7 +415,7 @@ independent workstreams.
 
 ## Parent responsibilities
 
-The primary Luna agent owns:
+The primary session owns:
 
 - understanding the user's request,
 - routing,
@@ -420,7 +425,7 @@ The primary Luna agent owns:
 - checking that the worker addressed the objective,
 - reporting results to the user.
 
-The parent does NOT need to independently redo Terra or Sol's engineering
+The parent does NOT need to independently redo routine worker or complex worker's engineering
 analysis.
 
 During validation, always expose the selected ROUTE line so routing decisions
