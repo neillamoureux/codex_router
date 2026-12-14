@@ -1,77 +1,105 @@
 # Codex Model Router
 
-A repository-local Codex routing policy that keeps the primary session on
-Luna with low reasoning effort and delegates substantive engineering tasks to
-the appropriate worker.
+A repository-local Codex routing policy for handling simple work in the primary
+session and delegating substantive engineering to workers selected by
+capability.
 
 ## Repository contents
 
 ```text
-.agents/
-└── skills/
-    └── model-router/
-        └── SKILL.md
-
-.codex/
-├── agents/
-│   ├── model_router_terra.toml
-│   └── model_router_sol.toml
-└── config.merge.toml
-
-docs/
-└── codex-routing.md
+.agents/skills/model-router/SKILL.md
+.agents/skills/model-router/references/worker-contract.md
+.codex/agents/model_router_routine.toml
+.codex/agents/model_router_complex.toml
+.codex/config.merge.toml
+docs/codex-routing.md
+scripts/install.py
 ```
 
 ## Routing behavior
 
-The primary Luna session classifies each software-development task:
+The primary session classifies software-development tasks by reasoning needs:
 
 ```text
-SIMPLE   -> LUNA
-NORMAL   -> model_router_terra
-COMPLEX  -> model_router_sol
+SIMPLE   -> PRIMARY
+NORMAL   -> model_router_routine
+COMPLEX  -> model_router_complex
 ```
 
-Simple tasks stay in the primary session. Normal tasks use Terra. Complex,
-architectural, highly ambiguous, or high-risk tasks use Sol.
+The routine and complex profiles are capability tiers. Their names stay stable
+as model offerings change. The `model` setting in each profile selects the
+current model for that tier and can be updated independently.
 
-The routing policy is task-scoped. Follow-up messages for the same task are
-sent to the existing worker rather than creating another worker.
-
-At most one Terra and one Sol worker may be active at the same time. One Terra
-and one Sol worker may run concurrently when they own independent tasks.
-
-Completed workers must be closed so they no longer consume an agent slot.
+Follow-up messages for the same task go to its existing worker. A task has one
+implementation owner. At most one routine worker and one complex worker may
+be active in the session. One of each can work on independent tasks when the
+configured concurrency limit allows it. If a tier is busy, wait for it to
+become free before starting another task at that tier.
 
 ## Installation
 
-Copy the repository-local files into the project where Model Router should be
-used:
+Run the installer from this repository. It defaults to a preview and reports
+creates, replacements, and unchanged files. Inspect replacements and preserve
+any local customizations before applying.
 
 ```bash
-mkdir -p .agents/skills/model-router
-mkdir -p .codex/agents
+# Preview user installation, then inspect content changes
+python3 scripts/install.py
+python3 scripts/install.py --diff
+python3 scripts/install.py --diff --color always
 
-cp /path/to/codex_router/.agents/skills/model-router/SKILL.md \
-   .agents/skills/model-router/
+# Install copies or symlinks in the user locations
+python3 scripts/install.py --apply
+python3 scripts/install.py --mode symlink --apply
 
-cp /path/to/codex_router/.codex/agents/model_router_terra.toml \
-   .codex/agents/
-
-cp /path/to/codex_router/.codex/agents/model_router_sol.toml \
-   .codex/agents/
+# Preview or install into a specific project
+python3 scripts/install.py --project /path/to/project --diff
+python3 scripts/install.py --project /path/to/project --apply
 ```
 
-Do not overwrite the target project's existing `AGENTS.md`, skills, agents, or
-Codex configuration.
+User installation places profiles in `$CODEX_HOME/agents` when `CODEX_HOME` is
+set, or `~/.codex/agents` otherwise, and the skill in
+`~/.agents/skills/model-router`. Project installation uses `.codex/agents` and
+`.agents/skills/model-router` under the supplied project root. The installer
+only manages the two profiles, the skill, and its worker contract. It replaces
+individual destination files or links without removing unrelated files.
+`--diff` compares effective file contents, including symlink targets, while the
+plan also reports changes to links even if their contents match.
+Diff output is colored automatically in terminals. Set `--color always` or
+`--color never` to override automatic detection.
+Every run prominently reports that `.codex/config.merge.toml` is not applied.
+Review it and manually merge any needed settings into your Codex config file.
 
-## Required local Codex configuration
+In symlink mode the plan shows each target. Keep the repository and selected
+worktree available for the links to work. Add an instruction to the project's
+`AGENTS.md` to use the model-router skill for substantive software-development
+work. The coordinator passes the installed contract path to workers. Restart
+Codex after installation.
 
-The primary Codex configuration must use Luna with low reasoning effort and
-allow two active worker threads:
+## Upgrading older installations
+
+1. Inspect and back up any customized routing skill, `AGENTS.md`, configuration,
+   and `model_router_terra.toml` or `model_router_sol.toml` files in both the
+   project and `~/.codex/agents`.
+2. Install the new skill, its worker contract, and the routine and complex
+   profiles together, preserving local customizations. Update references to
+   `model_router_terra` and `model_router_sol` in routing instructions and
+   config to `model_router_routine` and `model_router_complex`.
+3. Once no configuration uses the old profiles, remove or archive the old
+   agent files outside the agents directory so Codex does not discover them.
+   Restart Codex and confirm both new profiles are available.
+
+During migration the coordinator recognizes the old escalation marker as well
+as the new one. Worker profiles need the shared contract installed before use.
+
+## Local Codex configuration
+
+Enable agents and set a concurrency limit suitable for the environment. The
+repository's merge snippet uses the current local defaults, including a primary
+model example. Update model assignments as needed when available models change.
 
 ```toml
-model = "gpt-5.6-luna"
+model = "gpt-6-luna"
 model_reasoning_effort = "low"
 
 [agents]
@@ -79,35 +107,20 @@ enabled = true
 max_concurrent_threads_per_session = 2
 ```
 
-The repository provides this snippet in
-`.codex/config.merge.toml`. Merge it into the user's local Codex
-configuration; do not blindly replace the entire configuration.
-
-The local configuration should remain uncommitted if it contains personal
-paths, project trust settings, notifications, plugins, MCP servers, or other
-machine-specific settings.
+Merge `.codex/config.merge.toml` into the user's local Codex configuration; do
+not replace the whole configuration. Keep machine-specific settings such as
+personal paths, credentials, plugins, and project trust entries local.
 
 ## Validation
 
-Start Codex from the target project and verify that routing decisions are
-reported as:
+Start Codex from the target project and verify that it reports the selected
+route before substantive work:
 
 ```text
-ROUTE: SIMPLE -> LUNA
-ROUTE: NORMAL -> TERRA
-ROUTE: COMPLEX -> SOL
+ROUTE: SIMPLE -> PRIMARY
+ROUTE: NORMAL -> ROUTINE WORKER
+ROUTE: COMPLEX -> COMPLEX WORKER
 ```
 
-Test that:
-
-1. A simple task creates no worker.
-2. A normal task creates one Terra worker.
-3. A follow-up reuses the existing Terra worker.
-4. A complex task creates one Sol worker.
-5. A follow-up reuses the existing Sol worker.
-6. One Terra and one Sol worker can run concurrently.
-7. A second Terra or second Sol worker is never created.
-8. Completed workers are closed.
-
-See [docs/codex-routing.md](docs/codex-routing.md) for the complete policy and
-test procedure.
+See [docs/codex-routing.md](docs/codex-routing.md) for the policy and validation
+checklist.
