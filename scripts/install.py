@@ -102,11 +102,24 @@ def unchanged(source, destination, current, mode):
 
 def show_plan(actions, args):
     color = color_enabled(args.color)
+    show_config_note(args.project)
     print(f"{'Applying' if args.apply else 'Preview only'} ({args.mode} mode):")
     for source, destination, action in actions:
         show_action(source, destination, action, args.mode)
         if args.diff:
             show_diff(source, destination, color)
+
+
+def show_config_note(project):
+    if project is None:
+        codex_home = Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex").expanduser()
+        config_path = codex_home / "config.toml"
+    else:
+        config_path = project.expanduser().resolve() / ".codex/config.toml"
+    snippet = REPO / ".codex/config.merge.toml"
+    print("IMPORTANT: config.merge.toml is not installed or merged automatically.")
+    print(f"Review {snippet} and manually merge needed settings into {config_path}.")
+    print("Existing Codex configuration is left untouched.\n")
 
 
 def show_action(source, destination, action, mode):

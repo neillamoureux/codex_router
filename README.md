@@ -67,6 +67,8 @@ individual destination files or links without removing unrelated files.
 plan also reports changes to links even if their contents match.
 Diff output is colored automatically in terminals. Set `--color always` or
 `--color never` to override automatic detection.
+Every run prominently reports that `.codex/config.merge.toml` is not applied.
+Review it and manually merge any needed settings into your Codex config file.
 
 In symlink mode the plan shows each target. Keep the repository and selected
 worktree available for the links to work. Add an instruction to the project's
