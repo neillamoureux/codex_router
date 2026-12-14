@@ -1,75 +1,62 @@
-```md
 # Codex Model Routing
 
-This repository uses a model-routing policy to select the appropriate Codex
-execution tier for software-development tasks.
+This repository selects an execution tier by task complexity. The primary
+session handles simple work and coordinates routine or complex worker profiles
+for substantive engineering.
 
 ## Routing policy
 
-The primary Codex session runs on Luna with low reasoning effort and acts as
-the routing coordinator.
-
-Tasks are classified as follows:
-
 | Classification | Execution |
 |---|---|
-| SIMPLE | Handle directly in Luna |
-| NORMAL | Delegate to one `model_router_terra` worker |
-| COMPLEX | Delegate to one `model_router_sol` worker |
+| SIMPLE | Handle directly in the primary session |
+| NORMAL | Delegate to the configured routine worker |
+| COMPLEX | Delegate to the configured complex worker |
 
-The coordinator must report the selected route before substantive work:
+Report the selected route before substantive work:
 
 ```text
-ROUTE: SIMPLE -> LUNA
-ROUTE: NORMAL -> TERRA
-ROUTE: COMPLEX -> SOL
+ROUTE: SIMPLE -> PRIMARY
+ROUTE: NORMAL -> ROUTINE WORKER
+ROUTE: COMPLEX -> COMPLEX WORKER
 ```
 
-## Worker limits
+The profile names `model_router_routine` and `model_router_complex` describe
+capability tiers. Model assignments live in each profile's `model` field and
+can change without changing the routing policy or profile names.
 
-At most one worker of each role may be active at the same time:
+## Ownership and worker reuse
 
-- Maximum one `model_router_terra`
-- Maximum one `model_router_sol`
-
-One Terra and one Sol worker may run concurrently when they own independent
-tasks.
-
-The same task must have only one implementation owner. If a task is
-reclassified from NORMAL to COMPLEX, ownership transfers from Terra to Sol;
-both workers must not continue independently on the same task.
-
-## Worker reuse
-
-Routing is task-scoped rather than turn-scoped.
+Routing is task-scoped rather than turn-scoped. Each task has at most one
+implementation owner.
 
 When a worker already owns the current task:
 
-1. Do not spawn another worker of the same role.
-2. Send follow-up instructions to the existing worker with `send_input`.
-3. Continue using that worker until the task is complete or ownership changes.
+1. Send follow-up instructions to that worker.
+2. Keep using it through clarifications, requested adjustments, and validation
+   fixes.
+3. Transfer ownership only when the task is reclassified to a different tier
+   or the task is complete.
 
-Follow-ups, clarifications, test failures, and requests to continue are part
-of the existing task unless they represent a materially different objective.
+On escalation from NORMAL to COMPLEX, stop assigning work to the routine
+worker, pass its findings and working-tree state to the complex worker, and
+continue with the complex worker as the sole owner.
+
+Separate tasks may use separate workers if the environment's concurrency limit
+allows it. Do not create parallel workers for the same task.
 
 ## Worker cleanup
 
-When a worker reaches a terminal state:
-
-1. Record its result and validation information.
-2. Call `close_agent`.
-3. Clear the worker reference for that task.
-
-Completed workers should be closed promptly because they may continue to count
-toward the configured concurrency limit.
+When a worker reaches a terminal state, record its result and validation
+information, close it, and clear its task reference. Completed workers may still
+count toward the configured concurrency limit until closed.
 
 ## Agent definitions
 
-The worker definitions are stored in:
+The worker profiles are stored in:
 
 ```text
-.codex/agents/model_router_terra.toml
-.codex/agents/model_router_sol.toml
+.codex/agents/model_router_routine.toml
+.codex/agents/model_router_complex.toml
 ```
 
 The routing policy is stored in:
@@ -78,121 +65,74 @@ The routing policy is stored in:
 .agents/skills/model-router/SKILL.md
 ```
 
-## Required local Codex configuration
+## Local Codex configuration
 
-The repository policy expects the local Codex configuration to enable agents
-and allow two total active worker threads:
-
-```toml
-[agents]
-enabled = true
-max_concurrent_threads_per_session = 2
-```
-
-This setting belongs in the user's local Codex configuration. It should not be
-committed with machine-specific settings, paths, notifications, credentials,
-MCP configuration, or project trust entries.
+Enable agents and set the concurrency limit to suit the environment. The
+repository merge snippet includes the current local model defaults. Model
+assignments should be updated independently as the available models change.
+Do not commit machine-specific configuration such as personal paths,
+credentials, plugins, or project trust entries.
 
 ## Validation checklist
 
-Use a fresh Codex session when testing the routing policy.
+Use a fresh Codex session when checking the policy.
 
 ### SIMPLE task
 
-Submit a small, obvious request such as:
+Submit a small, obvious request. Expected route:
 
 ```text
-Rename a misspelled local variable and update its test.
+ROUTE: SIMPLE -> PRIMARY
 ```
 
-Expected result:
-
-```text
-ROUTE: SIMPLE -> LUNA
-```
-
-No worker should be spawned.
+No worker should be created.
 
 ### NORMAL task
 
-Submit an ordinary implementation or debugging request.
-
-Expected result:
+Submit an ordinary implementation or debugging request. Expected route:
 
 ```text
-ROUTE: NORMAL -> TERRA
+ROUTE: NORMAL -> ROUTINE WORKER
 ```
 
-Exactly one `model_router_terra` worker should be created.
-
-Send a follow-up before it finishes:
-
-```text
-Continue the same task and add focused tests.
-```
-
-The follow-up should be sent to the existing Terra worker. A second Terra
-worker should not be created.
+Exactly one `model_router_routine` worker should own the task. Send it a
+follow-up before it finishes and confirm the same worker receives it.
 
 ### COMPLEX task
 
 Submit a task involving architecture, concurrency, security, or difficult
-ambiguous debugging.
-
-Expected result:
+ambiguous debugging. Expected route:
 
 ```text
-ROUTE: COMPLEX -> SOL
+ROUTE: COMPLEX -> COMPLEX WORKER
 ```
 
-Exactly one `model_router_sol` worker should be created.
+Exactly one `model_router_complex` worker should own the task. Send it a
+follow-up before it finishes and confirm the same worker receives it.
 
-Send a follow-up before it finishes. It should reuse the existing Sol worker.
+### Escalation
 
-### Terra and Sol concurrently
-
-Start one independent NORMAL task and one independent COMPLEX task before
-either finishes.
-
-Expected result:
-
-- One Terra worker is active.
-- One Sol worker is active.
-- Both workers may run concurrently.
-- A second Terra or second Sol worker is not created.
+Start a NORMAL task and confirm it begins with the routine worker. If its
+investigation shows that the task requires complex-level reasoning, confirm
+ownership transfers to the complex worker and the routine worker stops receiving
+new work for that task.
 
 ### Cleanup
 
 After a worker finishes, confirm that it is closed. Then start another task of
-the same role.
-
-Expected result:
-
-- The completed worker is no longer counted as active.
-- A new worker may be created for the new task.
-- No stale completed worker prevents the new task from running.
+the same role and verify that the completed worker does not block it.
 
 ## Expected routing trace
 
-A valid trace may look like this:
+A trace may look like this:
 
 ```text
-ROUTE: NORMAL -> TERRA
-SPAWNED: model_router_terra <id>
+ROUTE: NORMAL -> ROUTINE WORKER
+SPAWNED: model_router_routine <id>
+REUSED: model_router_routine <id>
 
-REUSED: model_router_terra <id>
-
-ROUTE: COMPLEX -> SOL
-SPAWNED: model_router_sol <id>
-
-CLOSED: model_router_terra <id>
-CLOSED: model_router_sol <id>
-```
-
-An invalid trace contains two active workers of the same role:
-
-```text
-SPAWNED: model_router_terra <id-1>
-SPAWNED: model_router_terra <id-2>
-```
+ROUTE: COMPLEX -> COMPLEX WORKER
+SPAWNED: model_router_complex <id>
+CLOSED: model_router_routine <id>
+CLOSED: model_router_complex <id>
 ```
